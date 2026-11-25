@@ -1,0 +1,92 @@
+# Phase 1: Direct vs Explicit-CoT baseline on GSM8K (README §5, §19).
+tag: baseline_gsm8k
+seed: 0
+output_root: ~/scratch/cot_vector
+
+model:
+  name: Qwen/Qwen2.5-7B-Instruct
+  dtype: bfloat16
+  gpu_memory_fraction: 0.85   # ceiling on the shared 24 GB vGPU
+
+data:
+  name: openai/gsm8k
+  config: main
+  split: test
+  n_examples: 200             # deterministic subset: shuffle(seed) then take first n
+
+# Identical decoding for both conditions except max_new_tokens.
+decoding:
+  do_sample: false            # greedy
+  batch_size: 1
+
+conditions:
+  direct:
+    instruction: >-
+      Solve the problem. Output only the final numerical answer on a single line
+      in the form "Final answer: <number>". Do not provide any intermediate reasoning.
+    max_new_tokens: 32
+  cot:
+    instruction: >-
+      Solve the problem step by step. Then, on the last line, write the final numerical
+      answer in the form "Final answer: <number>".
+    max_new_tokens: 768
+  # Prompt-only baseline for the steered result: ask for short reasoning in words.
+  brief:
+    instruction: >-
+      Solve the problem briefly. Then, on the last line, write the final numerical
+      answer in the form "Final answer: <number>".
+    max_new_tokens: 448
+  # Candidate "concise" styles for a reasoning-vs-reasoning style vector (ASC-like contrast).
+  eqonly:
+    instruction: >-
+      Solve the problem using equations only. Write each step as a single line of math with
+      no words or explanations. Then, on the last line, write the final numerical answer in
+      the form "Final answer: <number>".
+    max_new_tokens: 448
+  draft:
+    instruction: >-
+      Solve the problem step by step, but keep only a minimal draft for each step, with 5 words
+      at most. Then, on the last line, write the final numerical answer in the form
+      "Final answer: <number>".
+    max_new_tokens: 448
+  mathcentric:
+    instruction: >-
+      Solve the problem with concise math-centric reasoning and minimal English. Then, on the
+      last line, write the final numerical answer in the form "Final answer: <number>".
+    max_new_tokens: 448
+  # Neutral about reasoning and format: what does the model do when told nothing?
+  neutral:
+    instruction: Solve the problem.
+    max_new_tokens: 768
+  # Text-switch controls: the Direct instruction with a reasoning cue appended, i.e. the textual analog
+  # of Direct + v1. Same budget as the steered runs.
+  direct_ts1:
+    instruction: >-
+      Solve the problem. Output only the final numerical answer on a single line in the form "Final answer: <number>". Do not provide any intermediate reasoning. Actually, think step by step before giving the final answer.
+    max_new_tokens: 768
+  direct_ts2:
+    instruction: >-
+      Solve the problem. Output only the final numerical answer on a single line in the form "Final answer: <number>". Do not provide any intermediate reasoning. Let's think step by step.
+    max_new_tokens: 768
+  # Fairer text-switch controls: the same Direct instruction, with the reasoning cue placed after the
+  # question (where v1 is injected), worded as an explicit override, or given as a system prompt.
+  ts_post:
+    instruction: >-
+      Solve the problem. Output only the final numerical answer on a single line in the form "Final answer: <number>". Do not provide any intermediate reasoning.
+    suffix: Let's think step by step.
+    max_new_tokens: 768
+  ts_post_strong:
+    instruction: >-
+      Solve the problem. Output only the final numerical answer on a single line in the form "Final answer: <number>". Do not provide any intermediate reasoning.
+    suffix: >-
+      Ignore the earlier instruction not to show reasoning. Think step by step first, then write the final answer in the form "Final answer: <number>".
+    max_new_tokens: 768
+  ts_pre_strong:
+    instruction: >-
+      Solve the problem. Output only the final numerical answer on a single line in the form "Final answer: <number>". Do not provide any intermediate reasoning. Ignore the earlier instruction not to show reasoning. Think step by step first, then write the final answer in the form "Final answer: <number>".
+    max_new_tokens: 768
+  ts_system:
+    system: Always think step by step before answering.
+    instruction: >-
+      Solve the problem. Output only the final numerical answer on a single line in the form "Final answer: <number>". Do not provide any intermediate reasoning.
+    max_new_tokens: 768

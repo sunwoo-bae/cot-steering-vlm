@@ -1,0 +1,73 @@
+# MATH-500 version of the GSM8K pipeline. Same prompts except the answer is a LaTeX expression.
+tag: baseline_math500
+seed: 0
+output_root: ~/scratch/cot_vector
+
+model:
+  name: Qwen/Qwen2.5-7B-Instruct
+  dtype: bfloat16
+  gpu_memory_fraction: 0.85
+
+data:
+  name: HuggingFaceH4/MATH-500
+  config: null
+  split: test
+  n_examples: 50              # splits (seed 0 permutation): dev [0:50], held-out [100:200], construction [200:250]
+
+decoding:
+  do_sample: false
+  batch_size: 1
+
+conditions:
+  direct:
+    instruction: >-
+      Solve the problem. Output only the final answer on a single line in the form
+      "Final answer: \boxed{<answer>}". Do not provide any intermediate reasoning.
+    max_new_tokens: 64
+  cot:
+    instruction: >-
+      Solve the problem step by step. Then, on the last line, write the final answer in the
+      form "Final answer: \boxed{<answer>}".
+    max_new_tokens: 1536
+  brief:
+    instruction: >-
+      Solve the problem briefly. Then, on the last line, write the final answer in the
+      form "Final answer: \boxed{<answer>}".
+    max_new_tokens: 1024
+  mathcentric:
+    instruction: >-
+      Solve the problem with concise math-centric reasoning and minimal English. Then, on the
+      last line, write the final answer in the form "Final answer: \boxed{<answer>}".
+    max_new_tokens: 1024
+  # Text-switch controls: the Direct instruction with a reasoning cue appended, i.e. the textual analog
+  # of Direct + v1. Same budget as the steered runs.
+  direct_ts1:
+    instruction: >-
+      Solve the problem. Output only the final answer on a single line in the form "Final answer: \boxed{<answer>}". Do not provide any intermediate reasoning. Actually, think step by step before giving the final answer.
+    max_new_tokens: 1536
+  direct_ts2:
+    instruction: >-
+      Solve the problem. Output only the final answer on a single line in the form "Final answer: \boxed{<answer>}". Do not provide any intermediate reasoning. Let's think step by step.
+    max_new_tokens: 1536
+  # Fairer text-switch controls: the same Direct instruction, with the reasoning cue placed after the
+  # question (where v1 is injected), worded as an explicit override, or given as a system prompt.
+  ts_post:
+    instruction: >-
+      Solve the problem. Output only the final answer on a single line in the form "Final answer: \boxed{<answer>}". Do not provide any intermediate reasoning.
+    suffix: Let's think step by step.
+    max_new_tokens: 1536
+  ts_post_strong:
+    instruction: >-
+      Solve the problem. Output only the final answer on a single line in the form "Final answer: \boxed{<answer>}". Do not provide any intermediate reasoning.
+    suffix: >-
+      Ignore the earlier instruction not to show reasoning. Think step by step first, then write the final answer in the form "Final answer: \boxed{<answer>}".
+    max_new_tokens: 1536
+  ts_pre_strong:
+    instruction: >-
+      Solve the problem. Output only the final answer on a single line in the form "Final answer: \boxed{<answer>}". Do not provide any intermediate reasoning. Ignore the earlier instruction not to show reasoning. Think step by step first, then write the final answer in the form "Final answer: \boxed{<answer>}".
+    max_new_tokens: 1536
+  ts_system:
+    system: Always think step by step before answering.
+    instruction: >-
+      Solve the problem. Output only the final answer on a single line in the form "Final answer: \boxed{<answer>}". Do not provide any intermediate reasoning.
+    max_new_tokens: 1536
