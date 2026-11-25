@@ -1,0 +1,33 @@
+# CRUXEval-O (800 problems): predict the output of a short Python function. Non-math transfer test
+# for the start-of-reasoning switch v1, and source of a code-reasoning v1 for the reverse direction.
+# Prompts mirror configs/baseline_gsm8k.yaml / baseline_math500.yaml.
+tag: baseline_cruxeval
+seed: 0
+output_root: ~/scratch/cot_vector
+
+model:
+  name: Qwen/Qwen2.5-7B-Instruct
+  dtype: bfloat16
+  gpu_memory_fraction: 0.85
+
+data:
+  name: cruxeval-org/cruxeval
+  config: null
+  split: test
+  n_examples: 50              # splits (seed 0 permutation): dev [0:50], held-out [100:200], construction [200:250]
+
+decoding:
+  do_sample: false
+  batch_size: 1
+
+conditions:
+  direct:
+    instruction: >-
+      Predict the output of the function. Output only the final answer, as a Python literal, on a
+      single line in the form "Final answer: <output>". Do not provide any intermediate reasoning.
+    max_new_tokens: 64
+  cot:
+    instruction: >-
+      Predict the output of the function step by step. Then, on the last line, write the final
+      answer, as a Python literal, in the form "Final answer: <output>".
+    max_new_tokens: 1536

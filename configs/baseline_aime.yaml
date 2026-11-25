@@ -1,0 +1,44 @@
+# AIME 2024 + 2025 (60 problems, integer answers). Transfer test only: too small for a construction
+# split, so vectors come from MATH-500 / GSM8K. Prompts are identical to configs/baseline_math500.yaml.
+tag: baseline_aime
+seed: 0
+output_root: ~/scratch/cot_vector
+
+model:
+  name: Qwen/Qwen2.5-7B-Instruct
+  dtype: bfloat16
+  gpu_memory_fraction: 0.85
+
+data:
+  name: AIME-2024-2025          # sources are listed in cot_vector.tasks.AIME.SOURCES
+  config: null
+  split: null
+  n_examples: 60
+
+decoding:
+  do_sample: false
+  batch_size: 1
+
+# One budget for every reasoning condition: AIME traces are long, and unequal truncation would
+# confound the accuracy-vs-tokens comparison.
+conditions:
+  direct:
+    instruction: >-
+      Solve the problem. Output only the final answer on a single line in the form
+      "Final answer: \boxed{<answer>}". Do not provide any intermediate reasoning.
+    max_new_tokens: 64
+  cot:
+    instruction: >-
+      Solve the problem step by step. Then, on the last line, write the final answer in the
+      form "Final answer: \boxed{<answer>}".
+    max_new_tokens: 4096
+  brief:
+    instruction: >-
+      Solve the problem briefly. Then, on the last line, write the final answer in the
+      form "Final answer: \boxed{<answer>}".
+    max_new_tokens: 4096
+  mathcentric:
+    instruction: >-
+      Solve the problem with concise math-centric reasoning and minimal English. Then, on the
+      last line, write the final answer in the form "Final answer: \boxed{<answer>}".
+    max_new_tokens: 4096
