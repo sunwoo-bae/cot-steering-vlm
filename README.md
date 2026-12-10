@@ -80,3 +80,6 @@ same idea (GSM8K, MATH500, AIME, and others).
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The MathVerse example problem in `paper/poster/fig_example.png` and the poster comes from the
+[MathVerse](https://github.com/ZrrSkywalker/MathVerse) dataset and is not covered by this license.
