@@ -2,7 +2,7 @@
 
 **Yes, with fewer tokens, but harder when information is in the image.**
 
-Course project for CS.49900 Audio-Visual Multimodal AI (KAIST, Fall 2026). Best Poster Award.
+Course project for CS.49900 Audio-Visual Multimodal AI (KAIST, Fall 2026).
 Poster: [`paper/sunwoobae_poster_final.pptx`](paper/sunwoobae_poster_final.pptx)
 
 ## Summary
