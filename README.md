@@ -74,9 +74,6 @@ Key scripts:
   poster template, which is not included in this repository.
 - `scripts/tile_poster_a4.py`: splits a poster PDF into A4 tiles for printing.
 
-The other scripts in `scripts/` and `scripts/runs/` are from earlier text-LLM experiments on the
-same idea (GSM8K, MATH500, AIME, and others).
-
 ## License
 
 MIT. See [LICENSE](LICENSE).
