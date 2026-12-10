@@ -5,74 +5,110 @@
 Course project for CS.49900 Audio-Visual Multimodal AI (KAIST, Fall 2026).
 Poster: [`paper/sunwoobae_poster_final.pptx`](paper/sunwoobae_poster_final.pptx)
 
-## Summary
+## Background
 
-We build a CoT steering vector inside Qwen2.5-VL-7B-Instruct: the mean difference of the residual
-state at the last prompt token (layer 18) between a "solve step by step" prompt and an "answer only"
-prompt, over 50 problems. We add it once, at prefill, to the Direct ("answer only") prompt
-(h ← h + α‖h‖v̂).
+Chain-of-thought (CoT) prompting ("solve step by step") makes a language model write out its
+reasoning before answering, which improves accuracy on multi-step math. A **CoT steering vector**
+tries to get the same effect without the prompt: it is a direction in the model's hidden activations
+that separates "about to reason step by step" from "about to answer directly". Adding this vector to
+the model's activations at inference time can make the model reason even when the prompt asks for
+the answer only. Prior work showed this in text-only language models.
 
-On MathVerse (testmini), each problem comes in four versions that move information from the text
-into the figure: Text Only (TO), Text Dominant (TD), Vision Dominant (VD), Vision Only (VO). We
-compare the Text Only vector with each version's own vector on 100 held-out problems per version.
+This project asks whether it also works in a **vision-language model (VLM)**, and how the answer
+changes when the information needed to solve a problem moves from the text into the image.
 
-| Held-out, L18, α = 0.5 | TO | TD | VD | VO |
+## Setup of the study
+
+- **Model:** Qwen2.5-VL-7B-Instruct, greedy decoding.
+- **Data:** [MathVerse](https://github.com/ZrrSkywalker/MathVerse) (testmini). Each math problem
+  comes in versions that move its conditions from the text into the figure. We use four:
+  **Text Only (TO)** (no image), **Text Dominant (TD)**, **Vision Dominant (VD)**, and
+  **Vision Only (VO)** (the whole question is in the image). The versions are the same problem.
+- **Two prompts:** a **Direct** prompt ("answer only, no reasoning") and a **CoT** prompt
+  ("solve step by step").
+- **Steering vector:** for each version, we run 50 problems under both prompts and take the hidden
+  state at layer 18 at the last prompt token (just before the model starts answering). The vector is
+  the average of (CoT hidden state − Direct hidden state).
+- **Steering:** we give the model the Direct prompt and add the vector once, before generation
+  starts: h ← h + α‖h‖v̂, where v̂ is the unit vector and **α** sets the strength.
+- **Two vectors per version:**
+  - **Text Only vector:** built from Text Only problems and used on all four versions (Exp B).
+  - **Own vector:** built from each version's own problems and used on that version (Exp A).
+- **Data splits** (disjoint problems): 50 problems to build the vectors, 50 Text Only
+  **dev** problems to choose the layer and α, and 100 **held-out** problems per version for the
+  final test. The held-out problems were not used for any choice.
+- **Primary test:** on held-out problems, accuracy with the own vector minus accuracy with the Text
+  Only vector, per image version, with a 95% confidence interval (CI) from a paired bootstrap
+  (10,000 resamples). This test was fixed in advance: [`paper/analysis_plan.md`](paper/analysis_plan.md).
+- **Reasoning-start rate:** the share of problems where the steered model writes reasoning before
+  its final answer instead of answering directly.
+
+## Results
+
+Held-out, layer 18, α = 0.5:
+
+| | TO | TD | VD | VO |
 |---|---|---|---|---|
-| Direct accuracy | 0.40 | 0.49 | 0.37 | 0.29 |
-| CoT prompt accuracy | 0.47 | 0.57 | 0.45 | 0.40 |
-| Direct + own vector accuracy | 0.50* | 0.54 | 0.49 | 0.44 |
-| Tokens, CoT prompt → own vector | 443 → 204* | 449 → 307 | 406 → 323 | 419 → 309 |
+| Accuracy, Direct prompt | 0.40 | 0.49 | 0.37 | 0.29 |
+| Accuracy, CoT prompt | 0.47 | 0.57 | 0.45 | 0.40 |
+| Accuracy, Direct prompt + own vector | 0.50* | 0.54 | 0.49 | 0.44 |
+| Generated tokens, CoT prompt → own vector | 443 → 204* | 449 → 307 | 406 → 323 | 419 → 309 |
 | Reasoning-start rate, Text Only vector | 67% | 84% | 75% | 39% |
 | Reasoning-start rate, own vector | 67%* | 100% | 98% | 89% |
 
 \* For TO, the own vector is the Text Only vector.
 
-- **Yes:** with each version's own vector, one injection reaches CoT-level accuracy on all four
-  versions (accuracy − CoT: −0.03 to +0.04, all 95% CIs include 0), with 20–54% fewer tokens.
-- **But harder on images:** among image versions, the more information sits in the image, the less
-  often the Text Only vector starts reasoning. On VO, the own vector scores +0.08 higher
-  (95% CI [+0.01, +0.15], unadjusted for the three per-version tests). At α = 1 (post hoc) both
-  vectors always start reasoning and the gap vanishes: the own vector changes *whether* the model
-  reasons, not *how well*.
+- **Yes, it works:** with each version's own vector, one injection reaches CoT-level accuracy on all
+  four versions (accuracy − CoT: −0.03 to +0.04, all 95% CIs include 0), with 20–54% fewer
+  generated tokens than the CoT prompt.
+- **But harder on images:** among the image versions (TD → VD → VO), the more information sits in
+  the image, the less often the Text Only vector makes the model start reasoning (84% → 39%). On VO,
+  the own vector scores 0.08 higher than the Text Only vector (95% CI [+0.01, +0.15]; not adjusted
+  for testing three versions).
+- **Why:** when we make both vectors stronger (α = 1, a check added after seeing the results,
+  i.e. post hoc), both make the model reason on every problem, and their accuracy becomes the same.
+  So the own vector changes *whether* the model reasons, not *how well* it reasons.
 
-Limits: one model, n = 100 per version; the start-rate gap appears at moderate strength
-(L18, α = 0.5) and vanishes at α = 1 or at layer 22 (both post hoc).
+**Limits:** one model, 100 problems per version. The start-rate gap appears at moderate strength
+(layer 18, α = 0.5) and disappears at α = 1 or at layer 22 (both post hoc).
 
-The analysis plan was fixed before any held-out result: [`paper/analysis_plan.md`](paper/analysis_plan.md).
-
-## Setup
+## Installation
 
 ```bash
 uv venv --python 3.11 && source .venv/bin/activate
 uv pip install -r requirements.txt
 ```
 
-Needs one GPU with ~20 GB memory (bf16). Run outputs go to `output_root` in the config
-(`~/scratch/cot_vector/<MMDD_HHMM>_<tag>/`), each with `config.yaml`, `metrics.jsonl`, `stdout.log`.
+Needs one GPU with about 20 GB of memory (bf16). The model and MathVerse are downloaded from
+Hugging Face on first use. Each run writes `config.yaml`, `metrics.jsonl` (one line per problem),
+and `stdout.log` to `output_root` from the config (`~/scratch/cot_vector/<MMDD_HHMM>_<tag>/`).
 
 ## Reproduce
 
-The MathVerse pipeline is in `scripts/runs/run_mathverse_phase*.sh`. The scripts `cd` into the
-original project path; edit that line to your clone before running.
+The experiment runs in phases, one shell script each, in `scripts/runs/run_mathverse_phase*.sh`.
+Each script starts with `cd` into the original project path; change that line to your clone.
 
 | Phase | What it runs |
 |---|---|
-| 1 | Smoke test; per-version vectors from construction problems [200:250]; dev [0:50] Direct + CoT |
-| 2, 2b | Layer × α sweep on Text Only dev → L18, α = 0.5; Exp B (Text Only vector → all versions) and Exp A (own vector → its version) on dev |
-| 3 | Held-out [100:200]: Direct + CoT baselines, Exp B and Exp A at L18, α = 0.5 (primary test) |
+| 1 | Smoke test; build the per-version vectors from problems [200:250]; Direct and CoT prompts on dev problems [0:50] |
+| 2, 2b | Layer × α sweep on Text Only dev, which chose layer 18, α = 0.5; Exp B and Exp A on dev |
+| 3 | Dev check at α = 1; held-out problems [100:200]: Direct and CoT baselines, Exp B and Exp A at layer 18, α = 0.5 (primary test) |
 | 4 | Held-out at α = 1 (post hoc) |
 | 5 | Held-out at layer 22 (post hoc) |
 
-Key scripts:
+Main scripts:
 
-- `scripts/build_vectors_vlm.py`: builds the per-version vectors.
-- `scripts/eval_baseline.py`: runs Direct / CoT / brief-prompt baselines (`configs/baseline_mathverse*.yaml`).
-- `scripts/sweep_steer.py`: runs the steered generations.
-- `scripts/analyze_mv_steer.py --baselines <run> --expB <run> --expA <runs...> --out <json>`: paired
-  comparisons with bootstrap CIs.
-- `scripts/make_poster.py --config configs/poster.yaml`: figures and numbers. It needs the course
-  poster template, which is not included in this repository.
-- `scripts/tile_poster_a4.py`: splits a poster PDF into A4 tiles for printing.
+| Script | Purpose |
+|---|---|
+| `scripts/build_vectors_vlm.py` | Build the per-version steering vectors |
+| `scripts/eval_baseline.py` | Run unsteered prompts (Direct, CoT, and a "think briefly" prompt), configs in `configs/baseline_mathverse*.yaml` |
+| `scripts/sweep_steer.py` | Run steered generation over layers and α |
+| `scripts/analyze_mv_steer.py --baselines <run> --expB <run> --expA <runs...> --out <json>` | Paired comparisons with bootstrap CIs, per version |
+| `scripts/make_poster.py --config configs/poster.yaml` | Figures and numbers for the poster (needs the course poster template, not included) |
+| `scripts/tile_poster_a4.py` | Split a poster PDF into A4 pages for printing |
+
+Shared code is in `cot_vector/`: activation hooks (`hooks.py`) and dataset loading and answer
+grading (`tasks.py`, `gsm8k.py`).
 
 ## License
 
