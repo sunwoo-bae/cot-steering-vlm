@@ -90,8 +90,8 @@ unless noted.
 - **Fewer tokens at CoT-level accuracy:** with each version's own vector, one injection reaches
   CoT-level accuracy on all four versions (accuracy − CoT: −0.03 to +0.04, all 95% CIs include 0)
   while generating 20–54% fewer tokens than the CoT prompt.
-- **Not only from skipping reasoning:** part of the TO saving comes from problems where the model
-  answers without reasoning, but on problems where it does reason, the reasoning itself is 18–36%
+- **Not only from skipping reasoning:** part of the saving (mainly on TO and VO) comes from problems where
+  the model answers without reasoning, but on problems where it does reason, the reasoning itself is 18–36%
   shorter than CoT on the same problems. The saving shrinks as information moves into the image
   (TD −32% → VD −20% → VO −18%).
 - **Fewer tokens than simply asking for brevity (post hoc):** a "Think briefly, then answer" prompt
@@ -144,5 +144,5 @@ grading (`tasks.py`, `gsm8k.py`).
 
 MIT. See [LICENSE](LICENSE).
 
-The MathVerse example problem in `paper/poster/fig_example.png` and the poster comes from the
+The MathVerse example problem shown in `paper/poster/fig_example.png` and in the poster comes from the
 [MathVerse](https://github.com/ZrrSkywalker/MathVerse) dataset and is not covered by this license.
