@@ -45,29 +45,52 @@ changes when the information needed to solve a problem moves from the text into 
 
 ## Results
 
-Held-out, layer 18, α = 0.5:
+All numbers are on the 100 held-out problems per version, with the vector at layer 18, α = 0.5,
+unless noted.
+
+### 1. Harder when information is in the image
 
 | | TO | TD | VD | VO |
 |---|---|---|---|---|
-| Accuracy, Direct prompt | 0.40 | 0.49 | 0.37 | 0.29 |
-| Accuracy, CoT prompt | 0.47 | 0.57 | 0.45 | 0.40 |
-| Accuracy, Direct prompt + own vector | 0.50* | 0.54 | 0.49 | 0.44 |
-| Generated tokens, CoT prompt → own vector | 443 → 204* | 449 → 307 | 406 → 323 | 419 → 309 |
+| Accuracy, Direct prompt (no vector) | 0.40 | 0.49 | 0.37 | 0.29 |
 | Reasoning-start rate, Text Only vector | 67% | 84% | 75% | 39% |
 | Reasoning-start rate, own vector | 67%* | 100% | 98% | 89% |
 
 \* For TO, the own vector is the Text Only vector.
 
-- **Yes, it works:** with each version's own vector, one injection reaches CoT-level accuracy on all
-  four versions (accuracy − CoT: −0.03 to +0.04, all 95% CIs include 0), with 20–54% fewer
-  generated tokens than the CoT prompt.
-- **But harder on images:** among the image versions (TD → VD → VO), the more information sits in
-  the image, the less often the Text Only vector makes the model start reasoning (84% → 39%). On VO,
-  the own vector scores 0.08 higher than the Text Only vector (95% CI [+0.01, +0.15]; not adjusted
-  for testing three versions).
+- **Harder on images:** among the image versions (TD → VD → VO), the more information sits in
+  the image, the less often the Text Only vector makes the model start reasoning (84% → 39%).
+  On VO, the own vector scores 0.08 higher than the Text Only vector (95% CI [+0.01, +0.15];
+  not adjusted for testing three versions).
 - **Why:** when we make both vectors stronger (α = 1, a check added after seeing the results,
   i.e. post hoc), both make the model reason on every problem, and their accuracy becomes the same.
   So the own vector changes *whether* the model reasons, not *how well* it reasons.
+
+### 2. CoT-level accuracy with fewer tokens
+
+| | TO | TD | VD | VO |
+|---|---|---|---|---|
+| Accuracy, CoT prompt | 0.47 | 0.57 | 0.45 | 0.40 |
+| Accuracy, Direct prompt + own vector | 0.50* | 0.54 | 0.49 | 0.44 |
+| Generated tokens, CoT prompt | 443 | 449 | 406 | 419 |
+| Generated tokens, Direct prompt + own vector | **204 (−54%)*** | **307 (−32%)** | **323 (−20%)** | **309 (−26%)** |
+| Same, only problems where the vector made the model reason (vs CoT on the same problems) | 299 vs 465 (−36%)* | 307 vs 449 (−32%) | 330 vs 410 (−20%) | 346 vs 424 (−18%) |
+| *Post hoc:* accuracy, "Think briefly, then answer" prompt | 0.54 | 0.53 | 0.42 | 0.40 |
+| *Post hoc:* generated tokens, "Think briefly, then answer" prompt | 349 (−21%) | 367 (−18%) | 357 (−12%) | 384 (−8%) |
+
+\* For TO, the own vector is the Text Only vector. Percentages are relative to the CoT prompt.
+
+- **Fewer tokens at CoT-level accuracy:** with each version's own vector, one injection reaches
+  CoT-level accuracy on all four versions (accuracy − CoT: −0.03 to +0.04, all 95% CIs include 0)
+  while generating 20–54% fewer tokens than the CoT prompt.
+- **Not only from skipping reasoning:** part of the TO saving comes from problems where the model
+  answers without reasoning, but on problems where it does reason, the reasoning itself is 18–36%
+  shorter than CoT on the same problems. The saving shrinks as information moves into the image
+  (TD −32% → VD −20% → VO −18%).
+- **Fewer tokens than simply asking for brevity (post hoc):** a "Think briefly, then answer" prompt
+  cuts only 8–21% of CoT tokens. Its accuracy is not different from the vector's (all 95% CIs
+  include 0), but the vector uses fewer tokens on all four versions (95% CI excludes 0 for TO, TD,
+  and VO). Only one brief prompt wording was tested.
 
 **Limits:** one model, 100 problems per version. The start-rate gap appears at moderate strength
 (layer 18, α = 0.5) and disappears at α = 1 or at layer 22 (both post hoc).
