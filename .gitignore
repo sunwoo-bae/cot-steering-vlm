@@ -6,3 +6,9 @@ wandb/
 *.pt
 *.safetensors
 .env
+
+# not for the public repo
+CLAUDE.md
+paper/final-term template.pptx
+paper/Unlocking Multilingual Reasoning Capabilities of LLMs and LVLMs via Representation Engineering.pdf
+paper/poster/poster.pptx

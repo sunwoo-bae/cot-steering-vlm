@@ -9,6 +9,7 @@ A task provides:
   is_correct(pred, gold)  answer equivalence
   reasoning_prefix(text)  text before the last marker
 """
+import ast
 import random
 import re
 
@@ -301,7 +302,102 @@ class StrategyQA(_ShortAnswer):
                 for i in idx[offset:offset + n_examples]]
 
 
+class MathVerse:
+    """MathVerse testmini (image + text). Split by problem_index so all versions of one problem land in
+    the same split; each selected problem contributes one row per requested version.
+
+    The question is the plain `question` field (no format hint; the official query_wo / query_cot embed
+    their own Direct/CoT instructions, which would clash with ours). Vision Only has an empty question,
+    so a fixed sentence pointing to the image is used instead, identical across conditions.
+    `answer_form` replaces "<answer>" in the condition instruction: option letter or final value.
+    MC is scored by letter; free-form with math_verify (MATH500's rule), no GPT judge.
+    """
+    question_key = "question"
+    VISION_ONLY_Q = "The question is shown in the image."
+
+    @staticmethod
+    def load_subset(name, config, split, n_examples, seed, offset=0, versions=None):
+        """"Text Only" (no image) lives in a separate HF config, `testmini_text_only`; it is loaded
+        and merged when requested. Its sample_index collides with testmini's, so its ids are 't<problem>'."""
+        sources = [load_dataset(name, config, split=split)]
+        if versions and "Text Only" in versions:
+            sources.append(load_dataset(name, "testmini_text_only", split="testmini_text_only"))
+        refs = [(ds, i) for ds in sources for i in range(len(ds))]
+        pi = [int(p) for ds in sources for p in ds["problem_index"]]
+        pv = [v for ds in sources for v in ds["problem_version"]]
+        probs = sorted(set(pi))
+        random.Random(seed).shuffle(probs)
+        keep = set(probs[offset:offset + n_examples])
+        rank = {p: k for k, p in enumerate(probs)}
+        order = {v: k for k, v in enumerate(versions or [])}
+        rows = [k for k in range(len(refs)) if pi[k] in keep and (versions is None or pv[k] in versions)]
+        rows.sort(key=lambda k: (rank[pi[k]], order.get(pv[k], 0)))
+        out = []
+        for k in rows:
+            ds, i = refs[k]
+            r = ds[i]
+            mc = r["question_type"] == "multi-choice"
+            text_only = r["problem_version"] == "Text Only"
+            md = r["metadata"] if isinstance(r["metadata"], dict) else ast.literal_eval(r["metadata"])
+            out.append({"id": f"t{r['problem_index']}" if text_only else r["sample_index"],
+                        "problem_index": r["problem_index"],
+                        "version": r["problem_version"], "question_type": r["question_type"],
+                        "question": r["question"].strip() or MathVerse.VISION_ONLY_Q,
+                        "image": None if text_only else r["image"], "gold": r["answer"].strip(),
+                        "answer_form": "<option letter>" if mc else "<value>",
+                        "subfield": md.get("subfield")})
+        return out
+
+    @staticmethod
+    def _pick(seg):
+        """Option letter if the segment starts with one (e.g. 'D', '(D)', 'D: 140°'), else the value."""
+        if seg is None:
+            return None
+        m = re.match(r"^\(?([A-E])\)?(?=$|[\s:.)：,])", seg)
+        return m.group(1) if m else seg
+
+    @staticmethod
+    def extract_last(text):
+        a = _after_marker(text, "last")
+        if a is None:
+            b = _boxed(text)
+            a = b[-1] if b else None
+        return MathVerse._pick(a)
+
+    @staticmethod
+    def extract_first(text):
+        a = _after_marker(text, "first")
+        if a is None:
+            b = _boxed(text)
+            a = b[0] if b else None
+        return MathVerse._pick(a)
+
+    count_markers = staticmethod(MATH500.count_markers)
+    reasoning_prefix = staticmethod(MATH500.reasoning_prefix)
+
+    @staticmethod
+    def is_correct(pred, gold):
+        if pred is None:
+            return False
+        if re.fullmatch(r"[A-E]", gold):
+            return pred == gold
+        return MATH500.is_correct(MathVerse._clean(pred), MathVerse._clean(gold))
+
+    @staticmethod
+    def _clean(s):
+        """Free-form golds carry labels and units ("Area $=124.85 \\mathrm{~cm}^{2}$", "$D=13.37$",
+        "24 units", "230 ^\\circ T"): drop degree signs, $, units, and a single-word "Label =" prefix
+        (equations such as "y-3=..." or "g(x)=..." keep their left side)."""
+        s = s.replace("°", "").replace("^{\\circ}", "").replace("^\\circ", "").replace("$", "")
+        s = re.sub(r"\\(mathrm|text)\{[^}]*\}(\^\{?\d\}?)?", "", s)
+        s = re.sub(r"\s*\b(units?|cm|mm|m|km|degrees?|T)\b(\^\{?\d\}?)?\s*$", "", s.strip())
+        s = re.sub(r"^[A-Za-z][A-Za-z ]*?\s*=\s*(?=\S)", "", s.strip())
+        return s.strip()
+
+
 def get_task(data_cfg):
+    if "mathverse" in data_cfg["name"].lower():
+        return MathVerse
     if "culturalbench" in data_cfg["name"].lower():
         return CulturalBench
     if "strategyqa" in data_cfg["name"].lower():

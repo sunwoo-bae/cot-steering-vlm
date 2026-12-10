@@ -1,0 +1,20 @@
+# Inputs for scripts/make_poster.py: run directories under output_root (held-out [100:200] unless noted).
+output_root: ~/scratch/cot_vector
+seed: 0
+n_boot: 10000
+template: paper/final-term template.pptx
+example_problem: "2"          # MathVerse problem shown in the Background panel
+steer_layer: 18
+runs:
+  baselines: 1204_1249_mv_heldout_baselines
+  to_a05: 1204_1401_mv_expB_heldout_L18a05
+  to_a1: 1204_1547_mv_expB_heldout_L18a1
+  own_a05:
+    Text Dominant: 1204_1439_mv_expA_heldout_L18a05_text_dominant
+    Vision Dominant: 1204_1453_mv_expA_heldout_L18a05_vision_dominant
+    Vision Only: 1204_1508_mv_expA_heldout_L18a05_vision_only
+  own_a1:
+    Text Dominant: 1204_1644_mv_expA_heldout_L18a1_text_dominant
+    Vision Dominant: 1204_1659_mv_expA_heldout_L18a1_vision_dominant
+    Vision Only: 1204_1713_mv_expA_heldout_L18a1_vision_only
+  vectors: 1204_1010_mv_vectors_rel     # construction [200:250]

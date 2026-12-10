@@ -1,0 +1,39 @@
+# Phase 1 on a VLM: Direct vs Explicit-CoT on MathVerse testmini, four versions of each problem.
+# Versions move the problem's information from text into the image:
+#   Text Only (no image) -> Text Dominant (conditions in text + figure) -> Vision Dominant (some conditions only in the figure)
+#   -> Vision Only (whole question drawn in the image; text is a fixed pointer sentence).
+tag: baseline_mathverse
+seed: 0
+output_root: ~/scratch/cot_vector
+
+model:
+  name: Qwen/Qwen2.5-VL-7B-Instruct
+  dtype: bfloat16
+  gpu_memory_fraction: 0.95   # 7B VL weights are ~16.6 GB on the 20 GB A100D-20C
+  min_pixels: 3136            # processor default (56*56)
+  max_pixels: 1003520         # 1280 * 28 * 28: caps image tokens at 1280 (largest testmini image is 4.7 MP)
+
+data:
+  name: AI4Math/MathVerse
+  config: testmini
+  split: testmini
+  versions: [Text Only, Text Dominant, Vision Dominant, Vision Only]   # Text Only = no image (testmini_text_only)
+  n_examples: 50              # PROBLEMS, not rows; splits (seed 0 permutation of problem_index):
+                              # dev [0:50], held-out [100:200], construction [200:250]
+
+decoding:
+  do_sample: false            # greedy
+  batch_size: 1
+
+# Same wording as GSM8K / MATH-500; "<answer>" is filled per example with "<option letter>" or "<value>".
+conditions:
+  direct:
+    instruction: >-
+      Solve the problem. Output only the final answer on a single line
+      in the form "Final answer: <answer>". Do not provide any intermediate reasoning.
+    max_new_tokens: 64
+  cot:
+    instruction: >-
+      Solve the problem step by step. Then, on the last line, write the final
+      answer in the form "Final answer: <answer>".
+    max_new_tokens: 1536

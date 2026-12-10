@@ -7,7 +7,9 @@ import torch
 
 
 def _blocks(model):
-    return model.model.layers
+    inner = model.model
+    # VLMs (Qwen2.5-VL) keep the text decoder under model.model.language_model
+    return inner.language_model.layers if hasattr(inner, "language_model") else inner.layers
 
 
 class ResidualCapture:

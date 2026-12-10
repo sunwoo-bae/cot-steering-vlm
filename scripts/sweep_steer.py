@@ -45,15 +45,17 @@ from cot_vector.tasks import GSM8K, get_task  # noqa: E402
 
 TASK = GSM8K   # set from the config (main() here, or by scripts that import run_one)
 from cot_vector.hooks import ResidualSteer  # noqa: E402
-from eval_baseline import load_model  # noqa: E402
-from phase2_extract import direct_inputs  # noqa: E402
+from eval_baseline import build_inputs, load_model  # noqa: E402
 
 log = logging.getLogger("sweep")
 
 
 @torch.no_grad()
 def run_one(tok, model, instr, ex, gen, steer):
-    inp = direct_inputs(tok, instr, ex["question"])
+    if "answer_form" in ex:   # MathVerse: option letter vs value, same as eval_baseline
+        instr = instr.replace("<answer>", ex["answer_form"])
+    inp = build_inputs(tok, instr, ex["question"], image=ex.get("image"))   # VLM: [image, text]
+    tok = getattr(tok, "tokenizer", tok)
     n_prompt = inp["input_ids"].shape[1]
     t0 = time.perf_counter()
     if steer is None:
@@ -99,6 +101,8 @@ def main():
     ap.add_argument("--skip-baseline", action="store_true",
                     help="skip the unsteered cell (greedy decoding makes it identical across runs)")
     ap.add_argument("--model", default=None, help="override model.name, e.g. meta-llama/Llama-3.1-8B-Instruct")
+    ap.add_argument("--versions", nargs="+", default=None,
+                    help="MathVerse versions to evaluate (default: all in the config)")
     ap.add_argument("--tag", default="sweep")
     args = ap.parse_args()
 
@@ -119,7 +123,9 @@ def main():
     d = cfg["data"]
     global TASK
     TASK = get_task(d)
-    examples = TASK.load_subset(d["name"], d["config"], d["split"], args.n, seed, offset=args.offset)
+    versions = args.versions or d.get("versions")
+    examples = TASK.load_subset(d["name"], d["config"], d["split"], args.n, seed, offset=args.offset,
+                                **({"versions": versions} if versions else {}))
     log.info("seed=%d out_dir=%s | dev split offset=%d n=%d ids[:5]=%s",
              seed, out_dir, args.offset, len(examples), [e["id"] for e in examples[:5]])
 
@@ -134,7 +140,7 @@ def main():
     tok, model = load_model(cfg["model"])
     instr = cfg["conditions"][args.instruction_key]["instruction"]
     gen = dict(max_new_tokens=args.max_new_tokens, do_sample=False, temperature=None,
-               top_p=None, top_k=None, pad_token_id=tok.eos_token_id)
+               top_p=None, top_k=None, pad_token_id=getattr(tok, "tokenizer", tok).eos_token_id)
 
     def summarize(name, layer, alpha, inj, recs):
         acc = sum(r["correct"] for r in recs) / len(recs)
@@ -151,7 +157,12 @@ def main():
                 # reasoning_prefix() returns the whole text in that case, so count it separately
                 "frac_format_broken": float(np.mean(["final answer" not in r["output"].lower()
                                                      for r in recs])),
-                "truncated": int(sum(r["generated_tokens"] >= args.max_new_tokens for r in recs))}
+                "truncated": int(sum(r["generated_tokens"] >= args.max_new_tokens for r in recs)),
+                **({"by_version": {v: {"n": len(g), "accuracy": float(np.mean([r["correct"] for r in g])),
+                                       "mean_generated_tokens": float(np.mean([r["generated_tokens"] for r in g]))}
+                                   for v in dict.fromkeys(r["version"] for r in recs)
+                                   for g in [[r for r in recs if r["version"] == v]]}}
+                   if "version" in recs[0] else {})}
 
     cells = []
     mf = open(out_dir / "metrics.jsonl", "w")
@@ -162,7 +173,8 @@ def main():
         for ex in examples:
             r = run_one(tok, model, instr, ex, gen, make_steer())
             r.update(condition=name, layer=layer, alpha=alpha, injection=inj,
-                     id=ex["id"], gold=ex["gold"])
+                     id=ex["id"], gold=ex["gold"],
+                     **{k: ex[k] for k in ("problem_index", "version", "question_type") if k in ex})
             recs.append(r); mf.write(json.dumps(r, ensure_ascii=False) + "\n")
         mf.flush()
         cell = summarize(name, layer, alpha, inj, recs)
@@ -173,6 +185,8 @@ def main():
                  cell["n_multi_marker"], cell["mean_reasoning_tokens"],
                  cell["frac_with_reasoning"], cell["frac_format_broken"],
                  cell["mean_generated_tokens"], time.perf_counter() - t0)
+        for v, b in cell.get("by_version", {}).items():
+            log.info("    %-16s acc=%.3f gen_tok=%6.1f", v, b["accuracy"], b["mean_generated_tokens"])
         return cell
 
     base = {"accuracy": float("nan")} if args.skip_baseline else record("none", None, 0.0, "none", lambda: None)
