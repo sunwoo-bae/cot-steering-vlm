@@ -12,10 +12,14 @@ reasoning before answering, which improves accuracy on multi-step math. A **CoT 
 tries to get the same effect without the prompt: it is a direction in the model's hidden activations
 that separates "about to reason step by step" from "about to answer directly". Adding this vector to
 the model's activations at inference time can make the model reason even when the prompt asks for
-the answer only. Prior work showed this in text-only language models.
+the answer only. Prior work showed this in text-only language models
+([Zhang & Viteri, ICLR 2025 Workshop](https://arxiv.org/abs/2409.14026)), and transferred CoT or
+reasoning vectors from text models into VLMs
+([L2V-CoT, AAAI 2026](https://arxiv.org/abs/2511.17910); [LIFT, NeurIPS 2026](https://arxiv.org/abs/2609.31140)).
 
-This project asks whether it also works in a **vision-language model (VLM)**, and how the answer
-changes when the information needed to solve a problem moves from the text into the image.
+This project builds the vector inside a **vision-language model (VLM)**, separately for each
+MathVerse version, and asks how the effect changes when the information needed to solve a problem
+moves from the text into the image.
 
 ## Setup of the study
 
@@ -52,9 +56,10 @@ unless noted.
 
 | | TO | TD | VD | VO |
 |---|---|---|---|---|
-| Accuracy, Direct prompt (no vector) | 0.40 | 0.49 | 0.37 | 0.29 |
 | Reasoning-start rate, Text Only vector | 67% | 84% | 75% | 39% |
-| Reasoning-start rate, own vector | 67%* | 100% | 98% | 89% |
+| Reasoning-start rate, own vector | 67%\* | 100% | 98% | 89% |
+| Accuracy, Text Only vector | 0.50 | 0.56 | 0.49 | 0.36 |
+| Accuracy, own vector | 0.50\* | 0.54 | 0.49 | 0.44 |
 
 \* For TO, the own vector is the Text Only vector.
 
@@ -63,18 +68,20 @@ unless noted.
   On VO, the own vector scores 0.08 higher than the Text Only vector (95% CI [+0.01, +0.15];
   not adjusted for testing three versions).
 - **Why:** when we make both vectors stronger (α = 1, a check added after seeing the results,
-  i.e. post hoc), both make the model reason on every problem, and their accuracy becomes the same.
+  i.e. post hoc), both make the model reason on every problem, and their accuracy becomes the same
+  (VO: own − Text Only = −0.04, 95% CI [−0.10, +0.02]).
   So the own vector changes *whether* the model reasons, not *how well* it reasons.
 
 ### 2. CoT-level accuracy with fewer tokens
 
 | | TO | TD | VD | VO |
 |---|---|---|---|---|
+| Accuracy, Direct prompt (no vector) | 0.40 | 0.49 | 0.37 | 0.29 |
 | Accuracy, CoT prompt | 0.47 | 0.57 | 0.45 | 0.40 |
-| Accuracy, Direct prompt + own vector | 0.50* | 0.54 | 0.49 | 0.44 |
+| Accuracy, Direct prompt + own vector | 0.50\* | 0.54 | 0.49 | 0.44 |
 | Generated tokens, CoT prompt | 443 | 449 | 406 | 419 |
-| Generated tokens, Direct prompt + own vector | **204 (−54%)*** | **307 (−32%)** | **323 (−20%)** | **309 (−26%)** |
-| Same, only problems where the vector made the model reason (vs CoT on the same problems) | 299 vs 465 (−36%)* | 307 vs 449 (−32%) | 330 vs 410 (−20%) | 346 vs 424 (−18%) |
+| Generated tokens, Direct prompt + own vector | **204 (−54%)**\* | **307 (−32%)** | **323 (−20%)** | **309 (−26%)** |
+| Same, only problems where the vector made the model reason (vs CoT on the same problems) | 299 vs 465 (−36%)\* | 307 vs 449 (−32%) | 330 vs 410 (−20%) | 346 vs 424 (−18%) |
 | *Post hoc:* accuracy, "Think briefly, then answer" prompt | 0.54 | 0.53 | 0.42 | 0.40 |
 | *Post hoc:* generated tokens, "Think briefly, then answer" prompt | 349 (−21%) | 367 (−18%) | 357 (−12%) | 384 (−8%) |
 
